@@ -1,0 +1,56 @@
+name: Monitoring probes and Firebase route incident
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [preview, test, enable-probes, correct, restore]
+        default: preview
+        description: Test probes, enable affected devices, or correct the bounded incident
+      to:
+        description: Historical cutoff in epoch milliseconds (preview/correct)
+        default: ''
+      expected_checks:
+        description: Check count from preview (correct only)
+        default: ''
+      expected_zeros:
+        description: Player zero count from preview (correct only)
+        default: ''
+      confirmation:
+        description: CORRECT_FIREBASE_ROUTE_OUTAGE (correct only)
+        default: ''
+      run_id:
+        description: Backup run to restore (restore only)
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: history-maintenance-lw-status
+  cancel-in-progress: false
+jobs:
+  operate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - run: npm ci --prefix functions
+      - run: npm test --prefix functions
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LW_STATUS }}
+          project_id: lw-status
+      - name: Run the selected operation without exposing credentials
+        env:
+          INCIDENT_MODE: ${{ inputs.mode }}
+          INCIDENT_TO: ${{ inputs.to }}
+          INCIDENT_EXPECTED_CHECKS: ${{ inputs.expected_checks }}
+          INCIDENT_EXPECTED_ZEROS: ${{ inputs.expected_zeros }}
+          INCIDENT_CONFIRM: ${{ inputs.confirmation }}
+          INCIDENT_RUN_ID: ${{ inputs.run_id }}
+        run: node functions/scripts/monitoring-incident.js

@@ -88,3 +88,17 @@ test('validates configurable attempt counts and defaults legacy settings to thre
     assert.throws(() => validateConfiguration(body), {status: 400});
   }
 });
+
+test('backup observers are opt-in, persist independently and reject non-boolean flags', () => {
+  const body = configuration();
+  assert.equal(validateConfiguration(body).servers[0].fallbackViaS4, false);
+  body.servers[0].fallbackViaS3 = true;
+  body.settings.gameFallbackViaS4 = true;
+  assert.equal(validateConfiguration(body).servers[0].fallbackViaS3, true);
+  assert.equal(validateConfiguration(body).settings.gameFallbackViaS4, true);
+  body.servers[0].fallbackViaS4 = 'true';
+  assert.throws(() => validateConfiguration(body), {status: 400});
+  delete body.servers[0].fallbackViaS4;
+  body.settings.gameFallbackViaS3 = 'true';
+  assert.throws(() => validateConfiguration(body), {status: 400});
+});

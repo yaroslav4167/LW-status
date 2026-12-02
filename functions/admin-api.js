@@ -1,6 +1,8 @@
 const {
   httpError, editableServer, validateConfiguration, revisionOf,
 } = require('./monitoring-config');
+const {remoteProbe} = require('./fallback-monitor');
+const {checkTcpWithRetries} = require('./tcp-monitor');
 
 const trustedOrigin = (origin) => !origin || [
   'https://status.logixy.net', 'https://lw-status.web.app',
@@ -8,7 +10,8 @@ const trustedOrigin = (origin) => !origin || [
 ].includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1):(4200|5000)$/.test(origin) ||
   /^https:\/\/lw-status--[a-z\d-]+\.web\.app$/.test(origin);
 
-const createAdminHandler = ({db, auth, serverTimestamp, logger}) => {
+const createAdminHandler = ({db, auth, serverTimestamp, logger,
+  remote = remoteProbe, direct = checkTcpWithRetries}) => {
   const configRef = db.doc('config/config');
   const serversRef = db.doc('config/servers');
 
@@ -27,13 +30,13 @@ const createAdminHandler = ({db, auth, serverTimestamp, logger}) => {
     }
     if (origin) response.set('Access-Control-Allow-Origin', origin);
     response.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-    response.set('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
+    response.set('Access-Control-Allow-Methods', 'GET, PUT, POST, OPTIONS');
     if (request.method === 'OPTIONS') {
       response.status(204).send('');
       return;
     }
-    if (!['GET', 'PUT'].includes(request.method)) {
-      response.set('Allow', 'GET, PUT, OPTIONS');
+    if (!['GET', 'PUT', 'POST'].includes(request.method)) {
+      response.set('Allow', 'GET, PUT, POST, OPTIONS');
       response.status(405).json({error: 'Method not allowed'});
       return;
     }
@@ -83,6 +86,19 @@ const createAdminHandler = ({db, auth, serverTimestamp, logger}) => {
       if (!request.is('application/json')) throw httpError(415, 'JSON body required');
       if (Buffer.byteLength(JSON.stringify(request.body || {})) > 128 * 1024) {
         throw httpError(413, 'Configuration is too large');
+      }
+      if (request.method === 'POST') {
+        if (request.body?.action !== 'testProbes') throw httpError(400, 'Unknown action');
+        const next = validateConfiguration({revision: '', settings: request.body.settings,
+          servers: [request.body.server]});
+        const server = next.servers[0];
+        const sources = ['direct', ...['s4', 's3'].filter((source) => server[`fallbackVia${source.toUpperCase()}`])];
+        const checks = await Promise.all(sources.map(async (source) => {
+          try { return {source, ...await (source === 'direct' ? direct(server, next.settings) : remote(server, next.settings, source))}; }
+          catch { return {source, available: 'Unknown', latency: null, failureReason: 'PROBE_UNAVAILABLE'}; }
+        }));
+        response.json({checks});
+        return;
       }
       const next = validateConfiguration(request.body);
       await db.runTransaction(async (transaction) => {

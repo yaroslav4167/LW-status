@@ -2,7 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {createAdminHandler, trustedOrigin} = require('../admin-api');
 
-const fixture = ({member = true, tokenError = false} = {}) => {
+const fixture = ({member = true, tokenError = false, direct, remote} = {}) => {
   const data = new Map([
     ['config/config', {timeout: 1000, preserved: 'setting'}],
     ['config/servers', {legacyTopLevel: true, servers: [
@@ -42,7 +42,7 @@ const fixture = ({member = true, tokenError = false} = {}) => {
     });
     return {uid: 'uid', email: 'admin@example.net'};
   }};
-  const handler = createAdminHandler({db, auth, serverTimestamp: () => 'SERVER_TIME', logger: {error: () => {}}});
+  const handler = createAdminHandler({db, auth, direct, remote, serverTimestamp: () => 'SERVER_TIME', logger: {error: () => {}}});
   const request = async ({method = 'GET', token = 'valid', origin = 'https://status.logixy.net', body, json = true} = {}) => {
     const result = {status: 200, headers: {}, body: null};
     const response = {
@@ -152,8 +152,24 @@ test('enforces CORS, allows trusted preflight, and restricts methods', async () 
   const state = fixture();
   assert.equal((await state.request({origin: 'https://evil.example'})).status, 403);
   assert.equal((await state.request({method: 'OPTIONS', token: ''})).status, 204);
-  assert.equal((await state.request({method: 'POST'})).status, 405);
+  assert.equal((await state.request({method: 'DELETE'})).status, 405);
   assert.equal(trustedOrigin('http://localhost:4200'), true);
   assert.equal(trustedOrigin('https://lw-status--dev-123.web.app'), true);
   assert.equal(trustedOrigin('https://lw-status.web.app.evil.example'), false);
+});
+
+test('tests unsaved device checks only for authorized admins, without configuration writes', async () => {
+  const calls = [];
+  const state = fixture({direct: async () => ({available: 'Offline', latency: null}),
+    remote: async (_, __, source) => { calls.push(source); return {available: 'Online', latency: 12}; }});
+  const server = (await state.request()).body.servers[0];
+  const body = {action: 'testProbes', server: {...server, fallbackViaS3: true}, settings: {timeout: 1000}};
+  const result = await state.request({method: 'POST', body});
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.checks.map(check => [check.source, check.available]), [['direct', 'Offline'], ['s3', 'Online']]);
+  assert.deepEqual(calls, ['s3']);
+  assert.equal(state.writes.length, 0);
+  assert.equal((await state.request({method: 'POST', body, token: ''})).status, 401);
+  assert.equal((await fixture({member: false}).request({method: 'POST', body})).status, 403);
+  assert.equal((await state.request({method: 'POST', body: {...body, server: {...server, port: 0}}})).status, 400);
 });

@@ -29,6 +29,8 @@ const editableServer = (server) => ({
   port: Number(server.port),
   icon: server.icon || 'fa-solid fa-server',
   enabled: server.enabled !== false,
+  fallbackViaS4: server.fallbackViaS4 === true,
+  fallbackViaS3: server.fallbackViaS3 === true,
 });
 
 const publicDevice = (server) => ({
@@ -49,6 +51,11 @@ const validateConfiguration = (body) => {
     throw httpError(400, 'Settings must be smaller than 16 KB');
   }
   assertSafeJson(body.settings);
+  for (const key of ['gameFallbackViaS4', 'gameFallbackViaS3']) {
+    if (body.settings[key] !== undefined && typeof body.settings[key] !== 'boolean') {
+      throw httpError(400, 'Game fallback settings must be boolean');
+    }
+  }
   if (!Number.isInteger(body.settings.timeout) ||
       body.settings.timeout < 100 || body.settings.timeout > 10000) {
     throw httpError(400, 'Timeout must be an integer from 100 to 10000 ms');
@@ -65,7 +72,10 @@ const validateConfiguration = (body) => {
         typeof server.name !== 'string' || !server.name.trim() ||
         server.name.length > 80 || !validHost(server.host) ||
         !Number.isInteger(server.port) || server.port < 1 || server.port > 65535 ||
-        typeof server.enabled !== 'boolean' || typeof server.icon !== 'string' ||
+        typeof server.enabled !== 'boolean' ||
+        (server.fallbackViaS4 !== undefined && typeof server.fallbackViaS4 !== 'boolean') ||
+        (server.fallbackViaS3 !== undefined && typeof server.fallbackViaS3 !== 'boolean') ||
+        typeof server.icon !== 'string' ||
         !/^[a-z\d -]{1,160}$/i.test(server.icon)) {
       throw httpError(400, 'Invalid device: check name, host, port, icon and unique ID');
     }

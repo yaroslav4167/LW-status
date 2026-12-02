@@ -26,6 +26,11 @@ The UI is at `/admin`; no database credentials or service-account keys belong in
 
 ### Monitoring history
 
+Optional authenticated s4/s3 fallback observers can be enabled per device in the
+admin UI, and separately for game statistics/player history. See
+[backup monitoring observers](monitoring-agent/README.md) for behavior, deployment,
+testing and reversible incident corrections.
+
 The **History** page (`/log`) reads `/api/history?days=1` (also accepts `7` and `30`).
 The `collectHistory` scheduled Cloud Function records player counts from the existing
 Logixy game API and TCP availability of configured equipment every 5 minutes.

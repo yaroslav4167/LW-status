@@ -1,0 +1,59 @@
+const {checkTcpWithRetries} = require('./tcp-monitor');
+
+const AGENT_URLS = {s4: 'https://s4.logixy.net/lw-status/probe', s3: 'https://s3.logixy.net:8443/lw-status/probe'};
+const clients = new Map();
+
+const requestAgent = async (source, path, data, timeout = 65000) => {
+  const url = AGENT_URLS[source];
+  if (!url) throw new Error('Unknown probe');
+  // ADC uses the Cloud Function's own identity, never a shared password.
+  if (!clients.has(source)) {
+    const {GoogleAuth} = require('google-auth-library');
+    clients.set(source, new GoogleAuth().getIdTokenClient(url)
+        .catch((error) => { clients.delete(source); throw error; }));
+  }
+  const client = await clients.get(source);
+  const response = await client.request({url: url.replace(/\/probe$/, path), method: 'POST',
+    data, timeout, retry: false, maxRedirects: 0,
+  });
+  return response.data;
+};
+
+const remoteProbe = async (server, config, source) => {
+  const result = await requestAgent(source, '/probe', {host: server.host, port: Number(server.port),
+    timeout: config.timeout || 1000, checkAttempts: config.checkAttempts || 3});
+  if (!result || !['Online', 'Offline'].includes(result.available) ||
+      !Number.isInteger(result.attemptsUsed) || result.attemptsUsed < 1 || result.attemptsUsed > 5 ||
+      (result.available === 'Online' && (!Number.isFinite(result.latency) || result.latency < 0)) ||
+      (result.available === 'Offline' && (result.latency !== null ||
+        !/^[A-Z\d_]{1,64}$/.test(result.failureReason)))) {
+    throw new Error('Invalid fallback response');
+  }
+  return {available: result.available, latency: result.latency,
+    attemptsUsed: result.attemptsUsed, failureReason: result.failureReason || null};
+};
+
+const checkWithFallback = async (server, config, {
+  direct = checkTcpWithRetries, remote = remoteProbe,
+} = {}) => {
+  const result = await direct(server, config);
+  const sources = ['s4', 's3'].filter((source) => server[`fallbackVia${source.toUpperCase()}`] === true);
+  if (result.available === 'Online' || !sources.length) {
+    return {...result, checkSource: 'direct'};
+  }
+  const fallbackChecks = await Promise.all(sources.map(async (checkSource) => {
+    try { return {...await remote(server, config, checkSource), checkSource}; }
+    catch { return {available: 'Unknown', checkSource, failureReason: 'FALLBACK_UNAVAILABLE'}; }
+  }));
+  const confirmed = fallbackChecks.find((check) => check.available === 'Online') ||
+    fallbackChecks.find((check) => check.available === 'Offline');
+  if (!confirmed) {
+    // A broken second observer cannot confirm an outage. Preserve the failed
+    // direct observation but exclude this unknown result from uptime/outages.
+    return {available: 'Unknown', latency: null, attemptsUsed: result.attemptsUsed,
+      failureReason: 'FALLBACK_UNAVAILABLE', checkSource: 'direct', directCheck: result, fallbackChecks};
+  }
+  return {...confirmed, directCheck: result, fallbackChecks};
+};
+
+module.exports = {checkWithFallback, remoteProbe, requestAgent, AGENT_URLS};
