@@ -2,7 +2,7 @@ import {Injectable, OnDestroy} from '@angular/core';
 import {HttpClient, HttpErrorResponse, HttpHeaders} from '@angular/common/http';
 import {firstValueFrom} from 'rxjs';
 import {environment} from '../../environments/environment';
-import {AdminConfiguration, AdminSaveRequest} from './admin.interface';
+import {AdminConfiguration, AdminSaveRequest, MonitoredDevice, ProbeCheck} from './admin.interface';
 
 interface FirebaseSignIn {
   idToken: string;
@@ -56,9 +56,12 @@ export class AdminService implements OnDestroy {
 
   load(): Promise<AdminConfiguration> { return this.request<AdminConfiguration>('GET'); }
   save(body: AdminSaveRequest): Promise<{ok: boolean}> { return this.request('PUT', body); }
+  testProbes(server: MonitoredDevice, settings: AdminConfiguration['settings']): Promise<{checks: ProbeCheck[]}> {
+    return this.request('POST', {action: 'testProbes', server, settings});
+  }
   ngOnDestroy(): void { this.signOut(); }
 
-  private async request<T>(method: string, body?: AdminSaveRequest): Promise<T> {
+  private async request<T>(method: string, body?: unknown): Promise<T> {
     if (!this.token || Date.now() >= this.expiration) {
       this.signOut();
       throw new Error('Session expired. Please sign in again.');

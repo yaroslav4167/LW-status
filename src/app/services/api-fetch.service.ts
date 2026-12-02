@@ -16,6 +16,8 @@ export class ApiFetchService {
   public gamesStatus: GamesInfoInterface[] = [];
   public gamesBrief!: GamesBriefInterface
   public isGamesLoading = false
+  public gamesError = false;
+  public gamesSource: 'direct' | 's4' | 's3' = 'direct';
   private url: string = environment.API_URL
   private gameUrl: string = environment.GAME_URL
 
@@ -67,10 +69,12 @@ export class ApiFetchService {
   loadGameServers(): void {
     this.gamesStatus = []
     this.isGamesLoading = true
+    this.gamesError = false;
     const subscription = this.loadGames().subscribe({
       next: res => {
 
         if (res) {
+          this.gamesSource = res._monitoring?.source || 'direct';
           this.gamesBrief = {
             status: "Online",
             record: res['record'],
@@ -115,6 +119,8 @@ export class ApiFetchService {
       },
       error: err => {
         console.error(err)
+        this.isGamesLoading = false;
+        this.gamesError = true;
         subscription.unsubscribe()
       }
     })

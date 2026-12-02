@@ -32,6 +32,11 @@
             <label>{{'TCP port' | t}}<input type="number" [name]="'port-' + server.id" [(ngModel)]="server.port" (ngModelChange)="markDirty()" required min="1" max="65535" step="1"></label>
             <div class="icon-field"><span>{{'Font Awesome icon' | t}}</span><app-icon-picker [value]="server.icon" [disabled]="busy" (valueChange)="server.icon = $event; markDirty()"></app-icon-picker></div>
           </div>
+          <label class="switch fallback"><input type="checkbox" [name]="'fallback-' + server.id" [(ngModel)]="server.fallbackViaS4" (ngModelChange)="markDirty()"> {{'If direct checks fail, retry through s4' | t}}</label>
+          <label class="switch fallback"><input type="checkbox" [name]="'fallback-s3-' + server.id" [(ngModel)]="server.fallbackViaS3" (ngModelChange)="markDirty()"> {{'If direct checks fail, retry through s3' | t}}</label>
+          <p class="hint">{{'Selected probes check the same public host and TCP port. If no probe can perform the check, the result is unknown and excluded from uptime.' | t}}</p>
+          <button type="button" class="fallback" (click)="testProbes(server)" [disabled]="busy || !server.host || !server.name">{{'Test checks without saving' | t}}</button>
+          <p class="hint" *ngFor="let check of probeResults[server.id]">{{(check.source === 'direct' ? 'Direct check' : check.source) | t}}: {{check.available | t}}<ng-container *ngIf="check.latency !== null"> · {{check.latency | localNumber}} ms</ng-container><ng-container *ngIf="check.failureReason"> · {{check.failureReason}}</ng-container></p>
           <div class="device-footer"><small>ID: {{server.id}}</small><button type="button" class="danger" (click)="removeServer(server)">{{'Remove device' | t}}</button></div>
         </article>
       </article>
@@ -39,6 +44,10 @@
         <p class="hint">{{'100–10000 ms. History is collected every 5 minutes; changing this interval requires redeploying the scheduler.' | t}}</p>
         <label class="timeout">{{'Connection attempts' | t}}<input type="number" name="checkAttempts" [(ngModel)]="checkAttempts" (ngModelChange)="markDirty()" required min="1" max="5" step="1"></label>
         <p class="hint">{{'1–5 attempts, including the first. Successful checks stop immediately; failed attempts wait 0.5 seconds before retrying.' | t}}</p>
+        <h3 class="fallback">{{'Game statistics fallback' | t}}</h3>
+        <label class="switch fallback"><input type="checkbox" name="gameFallbackViaS4" [(ngModel)]="gameFallbackViaS4" (ngModelChange)="markDirty()"> {{'If game statistics are unavailable, retry through s4' | t}}</label>
+        <label class="switch fallback"><input type="checkbox" name="gameFallbackViaS3" [(ngModel)]="gameFallbackViaS3" (ngModelChange)="markDirty()"> {{'If game statistics are unavailable, retry through s3' | t}}</label>
+        <p class="hint">{{'Applies to the game server dashboard and scheduled player history collection.' | t}}</p>
         <details><summary>{{'Additional configuration fields (JSON)' | t}}</summary><p class="hint">{{'Other fields from config/config. Timeout and attempts are managed above. Do not store passwords or private keys here.' | t}}</p>
           <textarea name="extras" [(ngModel)]="extraSettings" (ngModelChange)="markDirty()" rows="7" spellcheck="false" [attr.aria-label]="'Additional configuration JSON' | t"></textarea>
         </details>

@@ -41,6 +41,10 @@
     ],
     "rewrites": [
       {
+        "source": "/api/games",
+        "function": "games"
+      },
+      {
         "source": "/api/admin",
         "function": "adminApi"
       },

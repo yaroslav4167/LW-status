@@ -30,12 +30,13 @@
       </div>
        <article class="panel"><div class="panel-heading"><div><h3>{{'Players online' | t}}</h3><p>{{'Recorded online · hover or tap the chart for details' | t}}</p></div><span class="badge">{{'5 min sampling' | t}}</span></div>
         <app-player-chart [data]="data"></app-player-chart>
+        <p class="note" *ngIf="summary.correctedPlayerSamples">{{'{count} missing player measurements were set to zero by an operator; these are not measured values.' | t:{count: summary.correctedPlayerSamples} }}</p>
       </article>
       <article class="panel">
         <div class="panel-heading"><div><h3>{{'Equipment stability' | t}}</h3><p>{{'Currently configured devices. Each segment represents part of the selected period.' | t}}</p></div></div>
         <div class="legend"><span><b class="online"></b>{{'Online' | t}}</span><span><b class="mixed"></b>{{'Partial / gaps' | t}}</span><span><b class="offline"></b>{{'Offline' | t}}</span><span><b class="unknown"></b>{{'No data' | t}}</span></div>
         <p *ngIf="data.excludedChecks" class="note">{{'{count} isolated failed checks were excluded after operator review. They are gaps, not successful checks.' | t:{count: data.excludedChecks} }}</p>
-        <p *ngIf="summary.correctedChecks" class="note">{{'{count} isolated failures were manually marked Online. These are administrative corrections, not measured successes.' | t:{count: summary.correctedChecks} }}</p>
+        <p *ngIf="summary.correctedChecks" class="note">{{'{count} failed checks were manually marked Online. These are administrative corrections, not measured successes.' | t:{count: summary.correctedChecks} }}</p>
         <p *ngIf="!summary.rows.length">{{'No infrastructure devices configured.' | t}}</p>
         <div *ngFor="let row of summary.rows" class="equipment">
           <div class="equipment-heading"><span><i [class]="row.icon" aria-hidden="true"></i> {{row.name}}<small *ngIf="row.enabled === false"> · {{'Paused' | t}}</small></span>
@@ -43,6 +44,7 @@
           <div class="timeline" role="img" [attr.aria-label]="row.name + ': ' + (row.uptime === null ? ('No measurements' | t) : (row.uptime | localNumber:'1.2-2') + '% ' + ('successful checks' | t))">
             <span *ngFor="let cell of row.cells" [class]="'cell ' + cell.state" [title]="cellTitle(cell)"></span>
           </div>
+          <p class="note" *ngIf="row.fallbackChecks">{{'{count} successful checks through backup probes after direct checks failed.' | t:{count: row.fallbackChecks} }}</p>
         </div>
         <div class="axis"><span>{{data.from | localDate:'short'}}</span><span>{{data.to | localDate:'short'}}</span></div>
         <p class="note">{{'Uptime is based on TCP port checks, not application health. Missing measurements are excluded. Short outages between checks may not be detected.' | t}}</p>

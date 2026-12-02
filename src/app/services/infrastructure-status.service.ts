@@ -24,11 +24,11 @@ export class InfrastructureStatusService {
   private readonly refreshRequests = new Subject<void>();
   readonly state$ = merge(timer(0, 60000), this.refreshRequests).pipe(
     exhaustMap(() => this.http.get<ServerStatusInterface[]>(environment.API_URL, {params: {_check: Date.now()}}).pipe(
-      // Up to five 10-second attempts, four pauses and request overhead.
-      timeout(75000),
+      // Direct and optional s4 checks each allow five 10-second attempts.
+      timeout(150000),
       map(devices => {
         if (!Array.isArray(devices) || devices.some(device => !device || typeof device.name !== 'string' ||
-          typeof device.icon !== 'string' || !['Online', 'Offline'].includes(device.available))) throw new Error('Invalid monitoring response');
+          typeof device.icon !== 'string' || !['Online', 'Offline', 'Unknown'].includes(device.available))) throw new Error('Invalid monitoring response');
         return {kind: 'success', devices, at: Date.now()} as StatusEvent;
       }),
       catchError(() => of<StatusEvent>({kind: 'error'})),

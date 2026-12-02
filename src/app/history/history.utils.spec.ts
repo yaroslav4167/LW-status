@@ -10,6 +10,20 @@ const response = (samples: HistorySample[], to = interval * 10): HistoryResponse
 });
 
 describe('History calculations', () => {
+  it('excludes unknown backup checks and does not infer recovery across them', () => {
+    const unknown: EquipmentSample[] = [{id: 'router', name: 'Router', icon: 'fas fa-server', available: 'Unknown', latency: null}];
+    const fallback = equipment('Online').map(item => ({...item, checkSource: 's3' as const}));
+    const result = summarizeHistory(response([
+      {timestamp: interval, equipment: equipment('Offline'), players: null},
+      {timestamp: interval * 2, equipment: unknown, players: null},
+      {timestamp: interval * 3, equipment: fallback, players: 0,
+        playerCorrection: {reason: 'operator-requested-zero', originalPlayers: null, runId: 'run', correctedAt: 1}}
+    ]));
+    expect(result.uptime).toBe(50);
+    expect(result.incidents[0].recovered).toBeFalse();
+    expect(result.rows[0].fallbackChecks).toBe(1);
+    expect(result.correctedPlayerSamples).toBe(1);
+  });
   it('counts explicitly corrected Online observations and discloses their number', () => {
     const corrected = equipment('Online').map(device => ({...device,
       correction: {reason: 'operator-requested-online', originalAvailable: 'Offline' as const, runId: 'run', correctedAt: 1}}));

@@ -5,6 +5,8 @@ export interface MonitoredDevice {
   port: number;
   icon: string;
   enabled: boolean;
+  fallbackViaS4?: boolean;
+  fallbackViaS3?: boolean;
 }
 
 export interface AdminAuditEvent {
@@ -28,4 +30,11 @@ export interface AdminSaveRequest {
   settings: AdminConfiguration['settings'];
   servers: MonitoredDevice[];
   revision: string;
+}
+
+export interface ProbeCheck {
+  source: 'direct' | 's4' | 's3';
+  available: 'Online' | 'Offline' | 'Unknown';
+  latency: number | null;
+  failureReason?: string | null;
 }

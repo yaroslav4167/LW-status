@@ -23,7 +23,7 @@ describe('AdminComponent editing', () => {
   let auth: jasmine.SpyObj<AdminService>;
 
   beforeEach(() => {
-    auth = jasmine.createSpyObj('AdminService', ['signIn', 'load', 'save', 'signOut'], {authenticated: true});
+    auth = jasmine.createSpyObj('AdminService', ['signIn', 'load', 'save', 'signOut', 'testProbes'], {authenticated: true});
     auth.signIn.and.resolveTo(configuration());
     auth.load.and.resolveTo(configuration());
     auth.save.and.resolveTo({ok: true});
@@ -38,6 +38,23 @@ describe('AdminComponent editing', () => {
     await component.signIn();
     expect(component.password).toBe('');
     expect(component.busy).toBeFalse();
+  });
+
+  it('saves independent device/game fallback flags and tests unsaved checks without saving', async () => {
+    await component.signIn();
+    component.servers[0].fallbackViaS3 = true;
+    component.gameFallbackViaS4 = true;
+    component.markDirty();
+    auth.testProbes.and.resolveTo({checks: [{source: 's3', available: 'Online', latency: 12}]});
+    await component.testProbes(component.servers[0]);
+    expect(auth.save).not.toHaveBeenCalled();
+    expect(component.dirty).toBeTrue();
+    expect(component.probeResults['one'][0].source).toBe('s3');
+    await component.save();
+    const saved = auth.save.calls.mostRecent().args[0];
+    expect(saved.servers[0].fallbackViaS3).toBeTrue();
+    expect(saved.settings['gameFallbackViaS4']).toBeTrue();
+    expect(saved.settings['gameFallbackViaS3']).toBeFalse();
   });
 
   it('saves all devices even when the search hides some of them', async () => {

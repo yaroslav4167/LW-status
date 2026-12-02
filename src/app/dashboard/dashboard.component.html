@@ -21,6 +21,8 @@
         <span class="status__info__name">{{item.name}}</span>
         <span
           class="status__info__state {{item.available}}">{{item.available | t}}</span>
+        <small *ngIf="item.checkSource === 's4'">{{'Checked through s4' | t}}</small>
+        <small *ngIf="item.checkSource === 's3'">{{'Checked through s3' | t}}</small>
       </div>
     </li>
   </ul>
@@ -33,10 +35,12 @@
   </span>
 </h2>
 <div class="dashboard-container">
-  <div *ngIf="this.apiFetch.gamesStatus.length === 0" class="status__loading">
+  <div *ngIf="this.apiFetch.isGamesLoading" class="status__loading">
     <i class="fa-solid fa-rotate fa-spin"></i>
   </div>
-  <div *ngIf="this.apiFetch.gamesBrief && !this.apiFetch.isGamesLoading" class="brief">
+  <p *ngIf="apiFetch.gamesError" role="status">{{'Game statistics are unavailable. Try refreshing.' | t}}</p>
+  <p *ngIf="!apiFetch.isGamesLoading && !apiFetch.gamesError && apiFetch.gamesSource !== 'direct'">{{(apiFetch.gamesSource === 's4' ? 'Checked through s4' : 'Checked through s3') | t}}</p>
+  <div *ngIf="this.apiFetch.gamesBrief && !this.apiFetch.isGamesLoading && !this.apiFetch.gamesError" class="brief">
     <div class="brief-container">
       <div class="brief-item">
         <span class="brief-item__name"><i class="fa-solid fa-signal"></i> {{'Status' | t}}:</span>

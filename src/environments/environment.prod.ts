@@ -7,5 +7,5 @@ export const environment = {
   HISTORY_MOCK: false,
   ADMIN_API_URL: '/api/admin',
   FIREBASE_API_KEY: firebaseWebApiKey,
-  GAME_URL: 'https://logixy.net/monAJAX/cache/cache.json?nocache='
+  GAME_URL: '/api/games?_check='
 };

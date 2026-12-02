@@ -35,6 +35,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .switch input { width: auto; accent-color: var(--color-online); }
 .device-fields { display: grid; grid-template-columns: 1.1fr 1.3fr .5fr 1.1fr; gap: 14px; }
 .device-footer { margin-top: 14px; }
+.fallback { margin: 16px 0 8px; }
 .device-footer small { overflow-wrap: anywhere; min-width: 0; }
 .timeout { max-width: 300px; margin: 20px 0 10px; }
 details { margin-top: 24px; }

@@ -28,6 +28,7 @@ export function summarizeHistory(data: HistoryResponse) {
   const rows = Array.from(equipment.values()).map(server => {
     let checked = 0;
     let online = 0;
+    let fallbackChecks = 0;
     let active: Incident | undefined;
     let previous = 0;
     const cells: TimelineCell[] = Array.from({length: 60}, (_, index) => ({
@@ -36,7 +37,8 @@ export function summarizeHistory(data: HistoryResponse) {
     }));
     const counts = cells.map(() => ({online: 0, total: 0}));
     data.samples.forEach(sample => {
-      const status = sample.equipment?.find(item => item.id === server.id && item.excludedFromStats !== true);
+      const status = sample.equipment?.find(item => item.id === server.id && item.excludedFromStats !== true &&
+        ['Online', 'Offline'].includes(item.available));
       // Do not join outages across unobserved intervals.
       if (active && (!status || sample.timestamp - previous > data.interval * 1.5)) {
         incidents.push(active);
@@ -46,6 +48,7 @@ export function summarizeHistory(data: HistoryResponse) {
       checked++;
       if (status.correction?.reason === 'operator-requested-online') correctedChecks++;
       const isOnline = status.available === 'Online';
+      if (isOnline && ['s4', 's3'].includes(status.checkSource || '')) fallbackChecks++;
       if (isOnline) online++;
       const index = Math.min(59, Math.max(0,
         Math.floor((sample.timestamp - data.from) / (data.to - data.from) * 60)));
@@ -73,12 +76,13 @@ export function summarizeHistory(data: HistoryResponse) {
     });
     totalChecks += checked;
     onlineChecks += online;
-    return {...server, cells, uptime: checked ? online / checked * 100 : null,
+    return {...server, cells, fallbackChecks, uptime: checked ? online / checked * 100 : null,
       coverage: Math.min(100, checked * data.interval / (data.to - data.from) * 100)};
   });
   const players = data.samples.filter(sample => sample.players !== null);
   return {
     correctedChecks,
+    correctedPlayerSamples: data.samples.filter(sample => sample.playerCorrection?.reason === 'operator-requested-zero').length,
     rows, incidents: incidents.sort((a, b) => b.from - a.from),
     uptime: totalChecks ? onlineChecks / totalChecks * 100 : null,
     peak: players.length ? Math.max(...players.map(sample => sample.players!)) : null,

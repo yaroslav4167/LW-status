@@ -7,6 +7,7 @@ export class InfrastructureAlertComponent {
   @Input() historyPage = false;
   @Input() demo = false;
   get offline(): string[] { return this.state?.devices.filter(device => device.available === 'Offline').map(device => device.name) || []; }
+  get unknown(): string[] { return this.state?.devices.filter(device => device.available === 'Unknown').map(device => device.name) || []; }
   jumpToLog(): void {
     document.getElementById('outage-log')?.scrollIntoView({block: 'start',
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});

@@ -1,7 +1,7 @@
 import {Component, HostListener, OnInit} from '@angular/core';
 import {HttpErrorResponse} from '@angular/common/http';
 import {AdminService} from './admin.service';
-import {AdminConfiguration, MonitoredDevice} from './admin.interface';
+import {AdminConfiguration, MonitoredDevice, ProbeCheck} from './admin.interface';
 import {LocalizationService} from '../i18n/localization.service';
 
 @Component({
@@ -17,9 +17,23 @@ export class AdminComponent implements OnInit {
   search = '';
   timeout = 1000;
   checkAttempts = 3;
+  gameFallbackViaS4 = false;
+  gameFallbackViaS3 = false;
   extraSettings = '{}';
   configuration?: AdminConfiguration;
   servers: MonitoredDevice[] = [];
+  probeResults: {[id: string]: ProbeCheck[]} = {};
+
+  async testProbes(server: MonitoredDevice): Promise<void> {
+    this.busy = true;
+    this.error = '';
+    delete this.probeResults[server.id];
+    try {
+      const result = await this.auth.testProbes(server, {timeout: Number(this.timeout), checkAttempts: Number(this.checkAttempts)});
+      this.probeResults[server.id] = result.checks;
+    } catch (error) { this.error = this.errorMessage(error); }
+    finally { this.busy = false; }
+  }
 
   constructor(public auth: AdminService, private i18n: LocalizationService) {}
 
@@ -103,7 +117,8 @@ export class AdminComponent implements OnInit {
     this.busy = true;
     try {
       await this.auth.save({revision: this.configuration.revision, servers: this.servers,
-        settings: {...extras, timeout: Number(this.timeout), checkAttempts: Number(this.checkAttempts)}});
+        settings: {...extras, timeout: Number(this.timeout), checkAttempts: Number(this.checkAttempts),
+          gameFallbackViaS4: this.gameFallbackViaS4, gameFallbackViaS3: this.gameFallbackViaS3}});
       this.dirty = false;
       try {
         this.accept(await this.auth.load());
@@ -121,7 +136,9 @@ export class AdminComponent implements OnInit {
     this.servers = configuration.servers.map(server => ({...server}));
     this.timeout = configuration.settings.timeout;
     this.checkAttempts = configuration.settings.checkAttempts ?? 3;
-    const {timeout, checkAttempts, ...extras} = configuration.settings;
+    this.gameFallbackViaS4 = configuration.settings['gameFallbackViaS4'] === true;
+    this.gameFallbackViaS3 = configuration.settings['gameFallbackViaS3'] === true;
+    const {timeout, checkAttempts, gameFallbackViaS4, gameFallbackViaS3, ...extras} = configuration.settings;
     this.extraSettings = JSON.stringify(extras, null, 2);
     this.dirty = false;
   }
