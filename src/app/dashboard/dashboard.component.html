@@ -39,6 +39,7 @@
     <i class="fa-solid fa-rotate fa-spin"></i>
   </div>
   <p *ngIf="apiFetch.gamesError" role="status">{{'Game statistics are unavailable. Try refreshing.' | t}}</p>
+  <p *ngIf="apiFetch.gamesUpdatedAt && !apiFetch.gamesError">{{'Source updated' | t}}: {{apiFetch.gamesUpdatedAt | localDate}}</p>
   <p *ngIf="apiFetch.gamesBrief && !apiFetch.gamesError && apiFetch.gamesSource !== 'direct'">{{(apiFetch.gamesSource === 's4' ? 'Checked through s4' : 'Checked through s3') | t}}</p>
   <div *ngIf="apiFetch.gamesBrief && !apiFetch.gamesError" class="brief">
     <div class="brief-container">

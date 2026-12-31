@@ -17,7 +17,7 @@ exports.adminApi = functions.runWith({timeoutSeconds: 180}).https.onRequest(crea
 }));
 
 // Read configuration on every run, not once per warm function instance.
-const checkServers = async () => {
+const checkServers = async ({live = false} = {}) => {
   const [configDoc, serversDoc] = await Promise.all([
     db.doc('config/config').get(), db.doc('config/servers').get(),
   ]);
@@ -27,7 +27,7 @@ const checkServers = async () => {
     throw new Error('No equipment configured');
   }
   return Promise.all(servers.filter((server) => server.enabled !== false).map(async (server) => {
-    const result = await checkWithFallback(server, config);
+    const result = await checkWithFallback(server, config, {live});
     if (result.available === 'Offline') functions.logger.warn('Equipment unreachable after TCP retries', {
       id: publicDevice(server).id, attempts: result.attemptsUsed, reason: result.failureReason,
     });
@@ -54,7 +54,7 @@ exports.games = functions.runWith({timeoutSeconds: 90}).https.onRequest(async (r
 exports.status = functions.runWith({timeoutSeconds: 180}).https.onRequest(async (request, response) => {
   response.set('Access-Control-Allow-Origin', '*');
   try {
-    response.send(await checkServers());
+    response.send(await checkServers({live: true}));
   } catch (error) {
     functions.logger.error('Status check failed', error);
     response.status(503).json({error: 'Status unavailable'});

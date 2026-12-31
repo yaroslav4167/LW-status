@@ -11,7 +11,9 @@ Per-device **If direct checks fail, retry through s4/s3** checkboxes opt into
 fallback. They default to off. Direct TCP success avoids all remote requests.
 Selected backups run in parallel after all direct attempts fail. Any successful
 backup yields Online, with `directCheck`, `fallbackChecks`, and `checkSource`
-retained in the API/history. If all selected observers are unavailable, the
+retained in the API/history. Live `/api` returns the first successful observer
+and cancels outstanding checks for that device; scheduled history records all
+observer results. If all selected observers are unavailable, the
 result is Unknown, excluded from uptime and outages. An observer that completes
 a TCP check and reports Offline is a real failed observation.
 
