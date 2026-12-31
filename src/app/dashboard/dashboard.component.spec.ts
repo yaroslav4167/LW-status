@@ -2,6 +2,7 @@ import {CommonModule} from '@angular/common';
 import {ComponentFixture, fakeAsync, TestBed, tick} from '@angular/core/testing';
 import {HttpClientTestingModule, HttpTestingController} from '@angular/common/http/testing';
 import {of} from 'rxjs';
+import {environment} from '../../environments/environment';
 import {DashboardComponent} from './dashboard.component';
 import {InfrastructureAlertComponent} from '../infrastructure-alert/infrastructure-alert.component';
 import {LocalizationModule} from '../i18n/localization.module';
@@ -9,6 +10,37 @@ import {ApiFetchService} from '../services/api-fetch.service';
 import {InfrastructureStatusService} from '../services/infrastructure-status.service';
 
 describe('Dashboard game updates', () => {
+  it('uses the public snapshot and falls back on timeouts or invalid data', fakeAsync(() => {
+    TestBed.configureTestingModule({imports: [HttpClientTestingModule]});
+    const http = TestBed.inject(HttpTestingController);
+    const api = TestBed.inject(ApiFetchService);
+    const previousUrl = environment.GAME_CACHE_URL;
+    environment.GAME_CACHE_URL = '/snapshot';
+    const snapshot = {online: 3, slots: 10, servers: {}, record: 5, recordday: 4};
+    const modified = 'Thu, 31 Dec 2026 15:54:01 GMT';
+    try {
+      api.loadGameServers();
+      http.expectOne(r => r.url === '/snapshot').flush(snapshot, {headers: {'Last-Modified': modified}});
+      expect(api.gamesUpdatedAt).toBe(Date.parse(modified));
+      expect(api.gamesBrief.online).toBe(3);
+      http.verify();
+      api.loadGameServers();
+      const slow = http.expectOne(r => r.url === '/snapshot');
+      tick(2000);
+      expect(slow.cancelled).toBeTrue();
+      http.expectOne(r => r.url.startsWith(environment.GAME_URL)).flush({...snapshot, _monitoring: {source: 's3'}});
+      expect(api.gamesSource).toBe('s3');
+      expect(api.gamesUpdatedAt).toBeNull();
+      api.loadGameServers();
+      http.expectOne(r => r.url === '/snapshot').flush({...snapshot, servers: {broken: null}});
+      http.expectOne(r => r.url.startsWith(environment.GAME_URL)).flush(snapshot);
+      expect(api.gamesError).toBeFalse();
+      http.verify();
+    } finally {
+      environment.GAME_CACHE_URL = previousUrl;
+    }
+  }));
+
   it('avoids overlapping checks, pauses while hidden and refreshes on return', fakeAsync(() => {
     TestBed.configureTestingModule({imports: [HttpClientTestingModule]});
     const http = TestBed.inject(HttpTestingController);

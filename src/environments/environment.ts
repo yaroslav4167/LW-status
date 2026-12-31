@@ -11,7 +11,8 @@ export const environment = {
   HISTORY_MOCK: true,
   ADMIN_API_URL: 'http://localhost:5001/lw-status/us-central1/adminApi',
   FIREBASE_API_KEY: firebaseWebApiKey,
-  GAME_URL: '/assets/json/gameDummy.json?nocache='
+  GAME_URL: '/assets/json/gameDummy.json?nocache=',
+  GAME_CACHE_URL: ''
 };
 
 /*

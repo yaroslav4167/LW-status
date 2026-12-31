@@ -42,6 +42,55 @@ test('one reachable observer wins; unavailable backups are unknown, never invent
   assert.equal(result.failureReason, 'FALLBACK_UNAVAILABLE');
 });
 
+test('live status cancels a stalled observer once another confirms Online', async () => {
+  let cancelled = false;
+  let directCancelled = false;
+  const result = await checkWithFallback({fallbackViaS4: true, fallbackViaS3: true}, {}, {
+    live: true,
+    direct: (_, __, {signal}) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => { directCancelled = true; reject(signal.reason); });
+    }),
+    remote: async (_, __, source, signal) => {
+      if (source === 's4') return online;
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => { cancelled = true; reject(signal.reason); });
+      });
+    },
+  });
+  assert.equal(cancelled, true);
+  assert.equal(directCancelled, true);
+  assert.equal(result.checkSource, 's4');
+  assert.equal(result.available, 'Online');
+  assert.deepEqual(result.fallbackChecks, [{...online, checkSource: 's4'}]);
+});
+
+test('a live direct success wins without waiting for the configured observer', async () => {
+  let started = false;
+  const result = await checkWithFallback({fallbackViaS4: true}, {}, {
+    live: true, direct: async () => online,
+    remote: (_, __, source, signal) => new Promise((resolve, reject) => {
+      started = true;
+      signal.addEventListener('abort', () => reject(signal.reason));
+    }),
+  });
+  assert.equal(started, true);
+  assert.equal(result.checkSource, 'direct');
+});
+
+test('live status waits for a second opinion on failure and history retains both checks', async () => {
+  const server = {fallbackViaS4: true, fallbackViaS3: true};
+  const deps = {direct: async () => offline, remote: async (_, __, source) => {
+    if (source === 's4') return offline;
+    await new Promise((resolve) => setImmediate(resolve));
+    return online;
+  }};
+  assert.equal((await checkWithFallback(server, {}, {...deps, live: true})).available, 'Online');
+  assert.equal((await checkWithFallback(server, {}, deps)).fallbackChecks.length, 2);
+  const failure = await checkWithFallback(server, {}, {...deps, live: true, remote: async () => offline});
+  assert.equal(failure.available, 'Offline');
+  assert.equal(failure.fallbackChecks.length, 2);
+});
+
 test('confirmed failures stay offline; unexpected direct errors propagate as monitoring errors', async () => {
   const result = await checkWithFallback({fallbackViaS4: true}, {}, {direct: async () => offline, remote: async () => offline});
   assert.equal(result.available, 'Offline');

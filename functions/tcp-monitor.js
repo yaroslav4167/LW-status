@@ -8,7 +8,7 @@ const failureCode = (error) => /^[A-Z\d_]{1,64}$/.test(error && error.code || ''
 
 // One TCP handshake only. The deadline also covers DNS lookup, unlike a socket
 // inactivity timeout. No application request or ICMP/UDP probe is performed.
-const probeTcp = ({host, port, timeoutMs}, {connect = net.createConnection, now = Date.now} = {}) =>
+const probeTcp = ({host, port, timeoutMs, signal}, {connect = net.createConnection, now = Date.now} = {}) =>
   new Promise((resolve, reject) => {
     if (typeof host !== 'string' || !host || !Number.isInteger(port) || port < 1 || port > 65535) {
       reject(new Error('Invalid TCP monitoring target'));
@@ -26,7 +26,7 @@ const probeTcp = ({host, port, timeoutMs}, {connect = net.createConnection, now 
       resolve({online, latency: online ? Math.max(0, now() - started) : null, reason});
     };
     try {
-      socket = connect({host, port});
+      socket = connect({host, port, signal});
       timer = setTimeout(() => finish(false, 'ETIMEDOUT'), timeoutMs);
       socket.once('connect', () => finish(true));
       socket.once('error', (error) => finish(false, failureCode(error)));
@@ -38,7 +38,7 @@ const probeTcp = ({host, port, timeoutMs}, {connect = net.createConnection, now 
     }
   });
 
-const checkTcpWithRetries = async (server, config = {}, {probe = probeTcp, pause = wait} = {}) => {
+const checkTcpWithRetries = async (server, config = {}, {probe = probeTcp, pause = wait, signal} = {}) => {
   const configured = Number(config.timeout);
   const timeoutMs = Number.isFinite(configured) && configured > 0 ? Math.min(10000, Math.max(100, Math.floor(configured))) : 1000;
   const configuredAttempts = Number(config.checkAttempts);
@@ -47,7 +47,9 @@ const checkTcpWithRetries = async (server, config = {}, {probe = probeTcp, pause
   for (let attempt = 1; attempt <= attempts; attempt++) {
     // Unexpected implementation/configuration failures propagate as unknown
     // monitoring errors, not fabricated Offline observations.
-    last = await probe({host: server.host, port: Number(server.port), timeoutMs});
+    signal?.throwIfAborted();
+    last = await probe({host: server.host, port: Number(server.port), timeoutMs, signal});
+    signal?.throwIfAborted();
     if (last.online) return {available: 'Online', latency: last.latency, attemptsUsed: attempt, failureReason: null};
     if (attempt < attempts) await pause(RETRY_DELAY_MS);
   }
