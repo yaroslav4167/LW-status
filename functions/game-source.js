@@ -10,10 +10,10 @@ const validateGames = (data) => {
   return data;
 };
 
-const fetchGames = ({lookup} = {}) => new Promise((resolve, reject) => {
+const fetchGames = ({lookup, signal} = {}) => new Promise((resolve, reject) => {
   let timer;
   const request = https.get('https://logixy.net/monAJAX/cache/cache.json?nocache=' + Date.now(),
-      {lookup}, (response) => {
+      {lookup, signal}, (response) => {
         let body = '';
         response.on('data', (chunk) => {
           body += chunk;

@@ -1,16 +1,32 @@
 const {fetchGames, validateGames} = require('./game-source');
 const {requestAgent} = require('./fallback-monitor');
 
-const remoteGames = async (source) => validateGames(await requestAgent(source, '/games', {}, 20000));
+const remoteGames = (source, signal) => requestAgent(source, '/games', {}, 20000, signal);
 
-async function gamesWithFallback(config = {}, {direct = fetchGames, remote = remoteGames} = {}) {
-  try { return {data: validateGames(await direct()), source: 'direct'}; } catch { /* Try configured observers. */ }
+async function gamesWithFallback(config = {}, {direct = fetchGames, remote = remoteGames, delayMs = 1000} = {}) {
   const sources = ['s4', 's3'].filter((source) => config[`gameFallbackVia${source.toUpperCase()}`] === true);
-  // Parallel backups bound the overall request time. Any real response wins.
-  if (!sources.length) throw new Error('Game statistics unavailable');
+  const controller = new AbortController();
+  const {signal} = controller;
+  const primary = Promise.resolve().then(() => direct({signal}))
+      .then((data) => ({data: validateGames(data), source: 'direct'}));
+  let timer;
   try {
-    return await Promise.any(sources.map(async (source) => ({data: validateGames(await remote(source)), source})));
-  } catch { throw new Error('Game statistics unavailable from all configured sources'); }
+    if (!sources.length) return await primary;
+    // Keep a slow primary eligible if observers fail.
+    const early = await Promise.race([
+      primary.catch(() => null),
+      new Promise((resolve) => { timer = setTimeout(resolve, delayMs, null); }),
+    ]);
+    if (early) return early;
+    return await Promise.any([primary, ...sources.map(async (source) => ({
+      data: validateGames(await remote(source, signal)), source,
+    }))]);
+  } catch {
+    throw new Error('Game statistics unavailable from all configured sources');
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
 }
 
 module.exports = {gamesWithFallback, remoteGames};

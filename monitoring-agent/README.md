@@ -19,7 +19,9 @@ The admin **Test checks without saving** button probes direct and selected
 observers independently, without changing configuration or history. It requires
 the same enabled administrator membership as all configuration operations.
 Global game fallback checkboxes apply to both `/api/games` and scheduled player
-collection. The existing Logixy JSON shape is retained with additive
+collection. Enabled game observers start on direct failure or after one second
+without a result. The first valid response wins, including a late direct response.
+The existing Logixy JSON shape is retained with additive
 `_monitoring.source` metadata. No zero players are fabricated on collection errors.
 
 The agent accepts configured public hostnames/IPs and TCP ports rather than a

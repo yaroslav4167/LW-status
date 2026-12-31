@@ -60,6 +60,29 @@ test('games use direct data when available and configured backups on malformed o
   await assert.rejects(gamesWithFallback({}, {direct: async () => { throw new Error(); }, remote}));
 });
 
+test('a configured observer can beat a stalled direct game request and cancel it', async () => {
+  let cancelled = false;
+  const result = await gamesWithFallback({gameFallbackViaS3: true}, {
+    delayMs: 1,
+    direct: ({signal}) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => { cancelled = true; reject(signal.reason); });
+    }),
+    remote: async () => games,
+  });
+  assert.equal(result.source, 's3');
+  assert.equal(cancelled, true);
+});
+
+test('a slow direct game response still works when the observer fails', async () => {
+  let finish;
+  const result = await gamesWithFallback({gameFallbackViaS4: true}, {
+    delayMs: 1,
+    direct: () => new Promise((resolve) => { finish = resolve; }),
+    remote: async () => { setImmediate(finish, games); throw new Error('unavailable'); },
+  });
+  assert.equal(result.source, 'direct');
+});
+
 test('game fallback accepts a working observer when the other is down; all failures remain unavailable', async () => {
   const config = {gameFallbackViaS4: true, gameFallbackViaS3: true};
   const deps = {direct: async () => { throw new Error(); }, remote: async (source) => {

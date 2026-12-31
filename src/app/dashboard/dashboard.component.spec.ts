@@ -1,11 +1,41 @@
 import {CommonModule} from '@angular/common';
-import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {ComponentFixture, fakeAsync, TestBed, tick} from '@angular/core/testing';
+import {HttpClientTestingModule, HttpTestingController} from '@angular/common/http/testing';
 import {of} from 'rxjs';
 import {DashboardComponent} from './dashboard.component';
 import {InfrastructureAlertComponent} from '../infrastructure-alert/infrastructure-alert.component';
 import {LocalizationModule} from '../i18n/localization.module';
 import {ApiFetchService} from '../services/api-fetch.service';
 import {InfrastructureStatusService} from '../services/infrastructure-status.service';
+
+describe('Dashboard game updates', () => {
+  it('avoids overlapping checks, pauses while hidden and refreshes on return', fakeAsync(() => {
+    TestBed.configureTestingModule({imports: [HttpClientTestingModule]});
+    const http = TestBed.inject(HttpTestingController);
+    const api = TestBed.inject(ApiFetchService);
+    const dashboard = new DashboardComponent(api, TestBed.inject(InfrastructureStatusService));
+    const hidden = spyOnProperty(document, 'hidden').and.returnValue(false);
+    dashboard.ngOnInit();
+    tick(0);
+    api.loadGameServers();
+    http.expectOne(() => true).flush({online: 2, slots: 10, servers: {}});
+    tick(30000);
+    expect(api.gamesBrief.online).toBe(2);
+    http.expectOne(() => true).flush({online: 3, slots: 10, servers: {}});
+    expect(api.gamesBrief.online).toBe(3);
+    hidden.and.returnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    tick(60000);
+    http.verify();
+    hidden.and.returnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    tick(0);
+    http.expectOne(() => true).flush({online: 4, slots: 10, servers: {}});
+    dashboard.ngOnDestroy();
+    tick(30000);
+    http.verify();
+  }));
+});
 
 describe('Dashboard card layout', () => {
   let fixture: ComponentFixture<DashboardComponent>;

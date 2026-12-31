@@ -1,7 +1,7 @@
 import {Injectable} from '@angular/core';
 import {HttpClient} from "@angular/common/http";
 import {environment} from "../../environments/environment";
-import {Observable} from "rxjs";
+import {finalize, Observable, timeout} from "rxjs";
 import {ServerStatusInterface} from "../interfaces/serverStatus.interface";
 import {GamesBriefInterface} from "../interfaces/gamesBrief.interface";
 import {GamesInfoInterface} from "../interfaces/gamesInfo.interface";
@@ -67,28 +67,31 @@ export class ApiFetchService {
   }
 
   loadGameServers(): void {
-    this.gamesStatus = []
-    this.isGamesLoading = true
-    this.gamesError = false;
-    const subscription = this.loadGames().subscribe({
+    if (this.isGamesLoading) return;
+    this.isGamesLoading = true;
+    this.loadGames().pipe(
+      timeout(35000),
+      finalize(() => this.isGamesLoading = false)
+    ).subscribe({
       next: res => {
 
-        if (res) {
+        if (res?.servers && typeof res.servers === 'object') {
+          this.gamesError = false;
           this.gamesSource = res._monitoring?.source || 'direct';
           this.gamesBrief = {
             status: "Online",
             record: res['record'],
             online: res['online'],
             slots: res['slots'],
-            percent: 100 - res['online'] / res['slots'] * 100,
+            percent: res.slots ? 100 - res.online / res.slots * 100 : 100,
             recordday: res['recordday']
           }
 
-          Object.keys(res['servers']).forEach((key) => {
-            const value: RawGamesInfoInterface = res['servers'][key]
-
-
-            this.gamesStatus.push({
+          this.gamesStatus = Object.keys(res['servers']).map((key): GamesInfoInterface => {
+            const value: RawGamesInfoInterface = res.servers[key];
+            const online = value.status === 'online' ? value.online : 0;
+            const slots = value.status === 'online' ? value.slots : 0;
+            return {
               name: key,
               get status() {
                 switch (value.status) {
@@ -101,27 +104,16 @@ export class ApiFetchService {
                 }
 
               },
-              online: value.status === 'online' ? value.online : 0,
-              slots: value.status === 'online' ? value.slots : 0,
-              get percent() {
-                return this.status === 'Online' ? 100 - (this.online / this.slots * 100) : 100
-              }
-            })
-
-          })
-
-          this.isGamesLoading = false
+              online, slots,
+              percent: slots ? 100 - online / slots * 100 : 100
+            };
+          });
         } else {
-
+          this.gamesError = true;
         }
-
-        subscription.unsubscribe()
       },
-      error: err => {
-        console.error(err)
-        this.isGamesLoading = false;
+      error: () => {
         this.gamesError = true;
-        subscription.unsubscribe()
       }
     })
   }

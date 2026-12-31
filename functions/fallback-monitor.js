@@ -3,7 +3,7 @@ const {checkTcpWithRetries} = require('./tcp-monitor');
 const AGENT_URLS = {s4: 'https://s4.logixy.net/lw-status/probe', s3: 'https://s3.logixy.net:8443/lw-status/probe'};
 const clients = new Map();
 
-const requestAgent = async (source, path, data, timeout = 65000) => {
+const requestAgent = async (source, path, data, timeout = 65000, signal) => {
   const url = AGENT_URLS[source];
   if (!url) throw new Error('Unknown probe');
   // ADC uses the Cloud Function's own identity, never a shared password.
@@ -14,7 +14,7 @@ const requestAgent = async (source, path, data, timeout = 65000) => {
   }
   const client = await clients.get(source);
   const response = await client.request({url: url.replace(/\/probe$/, path), method: 'POST',
-    data, timeout, retry: false, maxRedirects: 0,
+    data, timeout, signal, retry: false, maxRedirects: 0,
   });
   return response.data;
 };
