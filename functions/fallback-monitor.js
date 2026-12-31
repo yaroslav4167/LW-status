@@ -36,28 +36,31 @@ const remoteProbe = async (server, config, source, signal) => {
 const checkWithFallback = async (server, config, {
   direct = checkTcpWithRetries, remote = remoteProbe, live = false,
 } = {}) => {
-  const result = await direct(server, config);
   const sources = ['s4', 's3'].filter((source) => server[`fallbackVia${source.toUpperCase()}`] === true);
-  if (result.available === 'Online' || !sources.length) {
-    return {...result, checkSource: 'direct'};
-  }
   const controller = new AbortController();
+  const primary = direct(server, config, {signal: controller.signal});
+  if (!live || !sources.length) {
+    const result = await primary;
+    if (result.available === 'Online' || !sources.length) return {...result, checkSource: 'direct'};
+  }
   const checks = sources.map(async (checkSource) => {
     try { return {...await remote(server, config, checkSource, controller.signal), checkSource}; }
     catch { return {available: 'Unknown', checkSource, failureReason: 'FALLBACK_UNAVAILABLE'}; }
   });
   // Live views only need one successful handshake. History retains all observations.
-  if (live && checks.length > 1) {
-    const winner = await Promise.any(checks.map(async (pending) => {
+  if (live) {
+    const candidates = [primary.then(result => ({...result, checkSource: 'direct'})), ...checks];
+    const winner = await Promise.any(candidates.map(async (pending) => {
       const check = await pending;
       if (check.available !== 'Online') throw new Error('No successful handshake');
       return check;
     })).catch(() => null);
     if (winner) {
       controller.abort();
-      return {...winner, directCheck: result, fallbackChecks: [winner]};
+      return winner.checkSource === 'direct' ? winner : {...winner, fallbackChecks: [winner]};
     }
   }
+  const result = await primary;
   const fallbackChecks = await Promise.all(checks);
   const confirmed = fallbackChecks.find((check) => check.available === 'Online') ||
     fallbackChecks.find((check) => check.available === 'Offline');

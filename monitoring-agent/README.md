@@ -8,10 +8,11 @@ with the observer's `/probe` URL as audience. Only the configured runtime and
 deployment service accounts are accepted. There are no shared passwords or keys.
 
 Per-device **If direct checks fail, retry through s4/s3** checkboxes opt into
-fallback. They default to off. Direct TCP success avoids all remote requests.
-Selected backups run in parallel after all direct attempts fail. Any successful
+fallback. They default to off. Scheduled collection checks directly first and
+runs selected backups in parallel only after direct attempts fail. Any successful
 backup yields Online, with `directCheck`, `fallbackChecks`, and `checkSource`
-retained in the API/history. Live `/api` returns the first successful observer
+retained in history. Live `/api` starts the direct and selected remote checks
+together, returns the first successful observer
 and cancels outstanding checks for that device; scheduled history records all
 observer results. If all selected observers are unavailable, the
 result is Unknown, excluded from uptime and outages. An observer that completes
